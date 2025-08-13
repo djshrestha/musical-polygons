@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Musical Polygons - Circle of Fifths</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles to complement Tailwind */
+        body {
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth;
+        }
+        /* Style for the SVG notes */
+        .note-circle {
+            transition: all 0.2s ease-in-out;
+            cursor: pointer;
+        }
+        .note-circle:hover {
+            transform-origin: center;
+            transform: scale(1.1);
+            filter: brightness(1.1);
+        }
+        /* Style for the text labels on the notes */
+        .note-label {
+            text-anchor: middle;
+            alignment-baseline: middle;
+            pointer-events: none; /* Allows clicks to pass through to the circle */
+            user-select: none;   /* Prevents text selection */
+            font-weight: 600;
+        }
+        /* Style for the lines drawn by the user */
+        .user-line {
+            stroke-linecap: round;
+        }
+        /* Style for the preview line that follows the cursor */
+        #preview-line {
+            stroke-dasharray: 8, 6;
+            stroke-linecap: round;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <!-- Header Section -->
+    <header class="text-center py-8 md:py-12 px-4">
+        <h1 class="text-4xl md:text-5xl font-bold text-slate-900">Musical Polygons</h1>
+        <p class="mt-4 text-lg text-slate-600 max-w-2xl mx-auto">Click a note to start drawing. Click other notes to create a polygon.</p>
+    </header>
+
+    <!-- Controls Container for Buttons -->
+    <div id="controls-container" class="flex justify-center items-center gap-4 mb-8">
+        <button id="play-shape-btn" class="bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 transition-all duration-200 transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed disabled:scale-100 disabled:shadow-none" disabled>
+            Play Shape
+        </button>
+        <button id="restart-btn" class="bg-red-600 text-white font-bold py-3 px-8 rounded-full shadow-lg hover:bg-red-700 focus:outline-none focus:ring-4 focus:ring-red-300 transition-all duration-200 transform hover:scale-105 disabled:bg-slate-400 disabled:cursor-not-allowed disabled:scale-100 disabled:shadow-none" disabled>
+            Restart
+        </button>
+    </div>
+
+    <!-- Main container for the Circle of Fifths SVG -->
+    <div id="circle-container" class="flex justify-center items-center my-8">
+        <svg id="circle-of-fifths-svg" class="w-full max-w-xl md:max-w-2xl" viewbox="0 0 600 600"></svg>
+    </div>
+
+    <!-- Additional content below to enable scrolling -->
+    <div class="scroll-content max-w-3xl mx-auto px-4 pb-48 pt-16">
+        <div class="bg-white p-8 rounded-xl shadow-md">
+            <h2 class="text-2xl font-bold mb-4 text-slate-900">Connecting Music and Geometry</h2>
+            <p class="text-slate-600 leading-relaxed">
+                In music theory, the <strong>circle of fifths</strong> is a way of organizing the 12 chromatic pitches as a sequence of perfect fifths. When you draw a shape on the circle, you're not just creating a visual polygon; you're selecting a group of notes that have a specific harmonic relationship.
+            </p>
+            <ul class="list-disc list-inside mt-4 space-y-2 text-slate-600">
+                <li>A <strong>two-note line</strong> (an interval) between C and G creates a perfect fifth, the foundational interval of Western harmony.</li>
+                <li>A <strong>triangle</strong> connecting C, E, and G creates a C Major triad, a fundamental building block of music.</li>
+                <li>A <strong>square</strong> connecting C, Eb, Gb, and A creates a C diminished seventh chord, known for its tense and dramatic sound.</li>
+            </ul>
+            <p class="mt-4 text-slate-600 leading-relaxed">
+                By playing the notes of your shape together, you can hear the unique sound, or "color," of the geometric and musical relationship you've discovered. Experiment with different shapes to explore new harmonies!
+            </p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM & SVG SETUP ---
+            const svg = document.getElementById('circle-of-fifths-svg');
+            const playButton = document.getElementById('play-shape-btn');
+            const restartButton = document.getElementById('restart-btn');
+            const namespace = 'http://www.w3.org/2000/svg';
+
+            // --- CONSTANTS ---
+            const center = { x: 300, y: 300 };
+            const radius = 250; // Main radius of the circle
+            const noteRadius = 35; // Radius of each note circle
+
+            const notes = [
+                { name: 'C4', label: 'C' }, { name: 'G4', label: 'G' }, { name: 'D4', label: 'D' },
+                { name: 'A4', label: 'A' }, { name: 'E4', label: 'E' }, { name: 'B4', label: 'B' },
+                { name: 'F#4', label: 'F♯/G♭' }, { name: 'Db4', label: 'C♯/D♭' }, { name: 'Ab4', label: 'G♯/A♭' },
+                { name: 'Eb4', label: 'D♯/E♭' }, { name: 'Bb3', label: 'A♯/B♭' }, { name: 'F3', label: 'F' }
+            ];
+
+            // --- AUDIO SETUP (Tone.js) ---
+            const synth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'fmsine' },
+                envelope: { attack: 0.02, decay: 0.1, sustain: 0.3, release: 1 }
+            }).toDestination();
+
+            // --- STATE MANAGEMENT ---
+            let selectedNotes = [];
+            let isDrawing = false;
+            let lastPoint = null;
+
+            // --- DRAWING FUNCTIONS ---
+            function drawCircle() {
+                notes.forEach((note, i) => {
+                    const angle = (i * 30 - 90) * (Math.PI / 180);
+                    const x = center.x + radius * Math.cos(angle);
+                    const y = center.y + radius * Math.sin(angle);
+                    note.coords = { x, y };
+
+                    const group = document.createElementNS(namespace, 'g');
+                    
+                    const circle = document.createElementNS(namespace, 'circle');
+                    circle.setAttribute('id', `note-${note.name}`);
+                    circle.setAttribute('class', 'note-circle fill-blue-500 stroke-blue-700 stroke-2');
+                    circle.setAttribute('cx', x);
+                    circle.setAttribute('cy', y);
+                    circle.setAttribute('r', noteRadius);
+                    group.appendChild(circle);
+
+                    const text = document.createElementNS(namespace, 'text');
+                    text.setAttribute('class', 'note-label fill-white text-xl');
+                    text.setAttribute('x', x);
+                    text.setAttribute('y', y + 2);
+                    text.textContent = note.label;
+                    group.appendChild(text);
+
+                    svg.appendChild(group);
+                });
+            }
+
+            // --- EVENT HANDLERS ---
+            function handleNoteClick(e) {
+                if (!e.target.classList.contains('note-circle')) return;
+
+                if (Tone.context.state !== 'running') {
+                    Tone.context.resume();
+                }
+
+                const noteId = e.target.id;
+                const noteName = noteId.split('-')[1];
+                const noteData = notes.find(n => n.name === noteName);
+
+                // Play the single note for a longer duration (quarter note)
+                synth.triggerAttackRelease(noteData.name, '4n');
+
+                if (!isDrawing) {
+                    isDrawing = true;
+                    createPreviewLine(noteData.coords);
+                } else {
+                    createPermanentLine(lastPoint, noteData.coords);
+                    updatePreviewLineStart(noteData.coords);
+                }
+
+                selectedNotes.push(noteData);
+                lastPoint = noteData.coords;
+                updateButtonStates();
+            }
+
+            function handleMouseMove(e) {
+                if (!isDrawing) return;
+                const previewLine = document.getElementById('preview-line');
+                if (!previewLine) return;
+
+                const svgRect = svg.getBoundingClientRect();
+                const scaleX = 600 / svgRect.width;
+                const scaleY = 600 / svgRect.height;
+                const mouseX = (e.clientX - svgRect.left) * scaleX;
+                const mouseY = (e.clientY - svgRect.top) * scaleY;
+
+                previewLine.setAttribute('x2', mouseX);
+                previewLine.setAttribute('y2', mouseY);
+            }
+
+            function playShape() {
+                if (selectedNotes.length < 2) return;
+                
+                const notesToPlay = selectedNotes.map(n => n.name);
+                // Play chord for a longer duration (whole note)
+                synth.triggerAttackRelease(notesToPlay, '1n');
+            }
+
+            function handleRestartClick() {
+                // Clear state variables
+                selectedNotes = [];
+                isDrawing = false;
+                lastPoint = null;
+
+                // Remove all line elements from the SVG
+                const lines = svg.querySelectorAll('.user-line, #preview-line');
+                lines.forEach(line => line.remove());
+
+                // Update button states to disabled
+                updateButtonStates();
+            }
+
+            // --- HELPER FUNCTIONS ---
+            function updateButtonStates() {
+                // Restart button is enabled if at least one note is selected
+                restartButton.disabled = selectedNotes.length === 0;
+                // Play button is enabled if at least two notes are selected
+                playButton.disabled = selectedNotes.length < 2;
+            }
+
+            function createPreviewLine(startCoords) {
+                const line = document.createElementNS(namespace, 'line');
+                line.setAttribute('id', 'preview-line');
+                // Thicker preview line
+                line.setAttribute('class', 'stroke-green-500 stroke-[4px]');
+                line.setAttribute('x1', startCoords.x);
+                line.setAttribute('y1', startCoords.y);
+                line.setAttribute('x2', startCoords.x);
+                line.setAttribute('y2', startCoords.y);
+                svg.prepend(line);
+            }
+
+            function createPermanentLine(startCoords, endCoords) {
+                const line = document.createElementNS(namespace, 'line');
+                // Thicker user line
+                line.setAttribute('class', 'user-line stroke-orange-500 stroke-[6px]');
+                line.setAttribute('x1', startCoords.x);
+                line.setAttribute('y1', startCoords.y);
+                line.setAttribute('x2', endCoords.x);
+                line.setAttribute('y2', endCoords.y);
+                svg.prepend(line);
+            }
+
+            function updatePreviewLineStart(newStartCoords) {
+                const previewLine = document.getElementById('preview-line');
+                if (previewLine) {
+                    previewLine.setAttribute('x1', newStartCoords.x);
+                    previewLine.setAttribute('y1', newStartCoords.y);
+                }
+            }
+
+            // --- INITIALIZATION ---
+            drawCircle();
+            svg.addEventListener('click', handleNoteClick);
+            svg.addEventListener('mousemove', handleMouseMove);
+            playButton.addEventListener('click', playShape);
+            restartButton.addEventListener('click', handleRestartClick);
+        });
+    </script>
+</body>
+</html>
